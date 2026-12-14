@@ -405,12 +405,12 @@
       <div class="field">
         <label>模型名</label>
         <input id="setModel" placeholder="gpt-4o-mini">
-        <div class="hint">硅基流动用 deepseek-ai/DeepSeek-V4-Flash（默认已内置）；GLM 用 glm-4.6；需支持 function calling</div>
+        <div class="hint">硅基流动用 deepseek-ai/DeepSeek-V4-Flash（默认模型）；GLM 用 glm-4.6；需支持 function calling</div>
       </div>
       <div class="field">
         <label>API Key</label>
         <input id="setKey" type="password" placeholder="sk-...">
-        <div class="hint">应用已内置默认 key，模拟面试/教练开箱即用；此处替换为你自己的后仅存本机 localStorage。</div>
+        <div class="hint">AI 教练和模拟面试需要填写你自己的 API Key。设置仅保存在当前浏览器；知识卡、刷题和随机抽查无需密钥。</div>
       </div>
       <div class="settings-row">
         <button class="btn" id="setTest">测试连接</button>
@@ -1540,9 +1540,12 @@ startQuiz();
   let history = store.get('aipm_chat', []);
   let busy = false, abortCtrl = null;
 
-  /* 内置默认接入点：模拟面试 / 教练对话开箱即用；用户在设置里保存自己的配置后覆盖 */
-  const DEFAULT_LLM = { base: 'https://api.siliconflow.cn/v1', key: 'sk-pyengcykxervczmlgcvnioewmijnwauivsalnwngbwjknkdv', model: 'deepseek-ai/DeepSeek-V4-Flash' };
-  const loadLlm = () => { const c = store.get('aipm_llm', null); return (c && c.key) ? c : DEFAULT_LLM; };
+  /* 仅提供非敏感的默认模型设置；API Key 必须由用户填写。 */
+  const DEFAULT_LLM = { base: 'https://api.siliconflow.cn/v1', key: '', model: 'deepseek-ai/DeepSeek-V4-Flash' };
+  const loadLlm = () => {
+    const c = store.get('aipm_llm', null);
+    return { base: c?.base || DEFAULT_LLM.base, model: c?.model || DEFAULT_LLM.model, key: c?.key?.trim() || '' };
+  };
   const esc = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const md = s => esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
   const scrollBottom = () => { chatLog.scrollTop = chatLog.scrollHeight; };
@@ -1722,15 +1725,17 @@ startQuiz();
   document.getElementById('coachSettings').addEventListener('click', openSettings);
   document.getElementById('setSave').addEventListener('click', ()=>{
     store.set('aipm_llm', {
-      base: document.getElementById('setBase').value.trim()||'https://api.openai.com/v1',
-      model: document.getElementById('setModel').value.trim()||'gpt-4o-mini',
+      base: document.getElementById('setBase').value.trim()||DEFAULT_LLM.base,
+      model: document.getElementById('setModel').value.trim()||DEFAULT_LLM.model,
       key: document.getElementById('setKey').value.trim()
     });
     closeSettings();
   });
   document.getElementById('setTest').addEventListener('click', async ()=>{
-    const tr=document.getElementById('testResult'); tr.className='test-result'; tr.textContent='测试中…';
+    const tr=document.getElementById('testResult');
     const cfg={ base:document.getElementById('setBase').value.trim(), model:document.getElementById('setModel').value.trim(), key:document.getElementById('setKey').value.trim() };
+    if(!cfg.key || !cfg.base || !cfg.model){ tr.className='test-result err'; tr.textContent='请先填写 API Base URL、模型名和 API Key。'; return; }
+    tr.className='test-result'; tr.textContent='测试中…';
     try{
       const r=await fetch(cfg.base.replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model,messages:[{role:'user',content:'ping'}],max_tokens:5})});
       if(!r.ok){ const t=await r.text().catch(()=>''); tr.className='test-result err'; tr.textContent='❌ HTTP '+r.status+' '+t.slice(0,160); }
